@@ -1,34 +1,105 @@
+#agentexecutor  ---fancy while  loop ..which has got information of the llms and tools. if llms says to  run tool again , it  runs
+#it also interprets  which is the best tool to run
+
+
 from dotenv import load_dotenv
-import os
-from langchain_core.prompts import PromptTemplate
-from langchain_openai import ChatOpenAI
-from langchain_ollama import ChatOllama
-
-
-
 load_dotenv()
-def main():
-    print("Hello from langchain-langraph!")
-    print(os.environ.get("OPENAI_API_KEY"))
-    information = """
-    Elon Reeve Musk FRS (/ˈiːlɒn/ EE-lon; born June 28, 1971) is a businessman, known for his leadership of Tesla, SpaceX, X (formerly Twitter), and the Department of Government Efficiency (DOGE). Musk has been the wealthiest person in the world since 2021; as of May 2025, Forbes estimates his net worth to be US$424.7 billion.
+from langchain.tools import tool
+from langchain_openai import ChatOpenAI
+from langchain_core.prompts import PromptTemplate
+from langchain_core.tools.render import render_text_description
+from langchain_classic.agents.output_parsers import ReActSingleInputOutputParser
+from typing  import List
+from typing import TypedDict, Annotated, List, Union
+from langchain_core.agents import AgentAction, AgentFinish
+from langchain_classic.agents.format_scratchpad import format_log_to_str
 
-Born to a wealthy family in Pretoria, South Africa, Musk emigrated in 1989 to Canada. He received bachelor's degrees from the University of Pennsylvania in 1997 before moving to California, United States, to pursue business ventures. In 1995, Musk co-founded the software company Zip2. Following its sale in 1999, he co-founded X.com, an online payment company that later merged to form PayPal, which was acquired by eBay in 2002. That year, Musk also became an American citizen.
+@tool
+def get_length(text:str)->int:
+    """returns the length  of the text by number of characters"""
+    print(f"value coming  is {text=}")
+    return len(text.strip("\n").strip('"'))#stripping non alphabetic characters
 
-In 2002, Musk founded the space technology company SpaceX, becoming its CEO and chief engineer; the company has since led innovations in reusable rockets and commercial spaceflight. Musk joined the automaker Tesla as an early investor in 2004 and became its CEO and product architect in 2008; it has since become a leader in electric vehicles. In 2015, he co-founded OpenAI to advance artificial intelligence (AI) research but later left; growing discontent with the organization's direction and their leadership in the AI boom in the 2020s led him to establish xAI. In 2022, he acquired the social network Twitter, implementing significant changes and rebranding it as X in 2023. His other businesses include the neurotechnology company Neuralink, which he co-founded in 2016, and the tunneling company the Boring Company, which he founded in 2017.
+def find_tool(tools:List[tool],tool_name:str):
+    for tool in tools:
+        if tool.name ==tool_name:
+            return tool
+    raise ValueError("issue in tools")
+def new_func(intermediate_steps, agent_step, observation):
+    intermediate_steps.append((agent_step,observation))
+    #agent action is an langchain object , llm does not understand
 
-Musk was the largest donor in the 2024 U.S. presidential election, and is a supporter of global far-right figures, causes, and political parties. In early 2025, he served as senior advisor to United States president Donald Trump and as the de facto head of DOGE. After a public feud with Trump, Musk left the Trump administration and announced he was creating his own political party, the America Party.
+if __name__=='__main__':
+    #main()
+    #print(get_length("dog"))
+    tools = [get_length]
+    template = """
+Answer the following questions as best you can. You have access to the following tools:
 
-Musk's political activities, views, and statements have made him a polarizing figure, especially following the COVID-19 pandemic. He has been criticized for making unscientific and misleading statements, including COVID-19 misinformation and promoting conspiracy theories, and affirming antisemitic, racist, and transphobic comments. His acquisition of Twitter was controversial due to a subsequent increase in hate speech and the spread of misinformation on the service. His role in the second Trump administration attracted public backlash, particularly in response to DOGE.
-    """
-    summary_template = """given the information {information} about the person I want you to create:
-    1.a short summary
-    2. two interesting facts about them"""
-    summary = PromptTemplate(template=summary_template,input_variables=["information"])
-    #llm = ChatOpenAI(temperature=0,model="gpt-5")
-    llm = ChatOllama(temperature=0,model="gemma3:270m")
-    chain = summary|llm
-    response = chain.invoke(input={"information":information})
-    print(response.content)
-if __name__ == "__main__":
-    main()
+{tools}
+
+Use the following format:
+
+Question: the input question you must answer
+Thought: you should always think about what to do
+Action: the action to take, should be one of [{tool_names}]
+Action Input: the input to the action
+Observation: the result of the action
+... (this Thought/Action/Action Input/Observation can repeat N times)
+Thought: I now know the final answer
+Final Answer: the final answer to the original input question
+
+Begin!
+
+Question: {input}
+Thought: {agent_scratchpad}
+"""
+    
+    #agentexecutor --prompts+tools->llm  , llm response which tool to run, llm decides which tool to use , 
+    #respnse + 
+    
+    
+    prompt = PromptTemplate.from_template(template=template).partial(tools=render_text_description(tools),
+                                                                 tool_names=', '.join([t.name for t in tools]))
+
+    llm = ChatOpenAI(temperature = 0,stop = ["\nObservation"])    #stop is different based on models.
+    intermediate_steps = []
+    agent = ({"input":lambda x:x["input"],"agent_scratchpad":lambda x:format_log_to_str(x["agent_scratchpad"])}
+    |prompt|
+    llm|
+    ReActSingleInputOutputParser())   #( to understand what is going on in the chain)
+    #llm output till this moment 
+    #res=agent.invoke({"input":"what is the text length of  'DOG' in characters?"})
+    ##print(res)
+    #content="I should use the get_length function to determine the length of the text.\nAction: get_length\nAction Input: 'DOG'" additional_kwargs={'refusal': None} response_metadata={'token_usage': {'completion_tokens': 28, 'prompt_tokens': 162, 'total_tokens': 190, 'completion_tokens_details': {'accepted_prediction_tokens': 0, 'audio_tokens': 0, 'reasoning_tokens': 0, 'rejected_prediction_tokens': 0}, 'prompt_tokens_details': {'audio_tokens': 0, 'cached_tokens': 0}}, 'model_provider': 'openai', 'model_name': 'gpt-3.5-turbo-0125', 'system_fingerprint': None, 'id': 'chatcmpl-Cxcue59HqGXWIDIqyDt7MGUQvsOuT', 'service_tier': 'default', 'finish_reason': 'stop', 'logprobs': None} id='lc_run--019bb880-34d0-70a0-8cab-7bc228d00570-0' usage_metadata={'input_tokens': 162, 'output_tokens': 28, 'total_tokens': 190, 'input_token_details': {'audio': 0, 'cache_read': 0}, 'output_token_details': {'audio': 0, 'reasoning': 0}}
+    #above is this is the  output of parser
+    ##this  output will be fed and given as structured  output
+    
+    #new_res = res|ReActSingleInputOutputParser() #
+    #TypeError: Expected a Runnable, callable or dict.Instead got an unsupported type: <class 'langchain_core.messages.ai.AIMessage'>
+
+
+    #print(new_res)
+    #\nAction: get_length\nAction Input:'DOG'  #after using parser below
+    #tool='get_length' tool_input="'DOG'" log="I should use the get_length function to determine the length of the text 'DOG'.\nAction: get_length\nAction Input: 'DOG'"
+    
+    agent_step:Union[AgentAction,AgentFinish]=agent.invoke(
+        {"input":"what is the text length of  DOG in characters?",
+         "agent_scratchpad":intermediate_steps})
+    print(agent_step)
+    
+    if isinstance(agent_step,AgentAction):
+        tool_name = agent_step.tool
+        tool_to_use = find_tool(tools,tool_name)
+        tool_input = agent_step.tool_input
+        
+        observation = tool_to_use.func(str(tool_input))
+        print(f"observation is {observation}")  #after the tool execution
+        
+        #now use the observarion
+        new_func(intermediate_steps, agent_step, observation)
+    
+    agent_step:Union[AgentAction,AgentFinish]=agent.invoke(
+        {"input":"what is the text length of  DOG in characters?",
+         "agent_scratchpad":intermediate_steps})
+    print(agent_step)
