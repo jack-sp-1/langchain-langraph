@@ -79,7 +79,7 @@ Thought: {agent_scratchpad}
     #TypeError: Expected a Runnable, callable or dict.Instead got an unsupported type: <class 'langchain_core.messages.ai.AIMessage'>
 
 
-    #print(new_res)
+     #print(new_res)
     #\nAction: get_length\nAction Input:'DOG'  #after using parser below
     #tool='get_length' tool_input="'DOG'" log="I should use the get_length function to determine the length of the text 'DOG'.\nAction: get_length\nAction Input: 'DOG'"
     
